@@ -3,7 +3,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import useDrivePicker from 'react-google-drive-picker'
-import { Button } from '@/components/emcn'
+import {
+  Button,
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverItem,
+} from '@/components/emcn'
 import { GoogleDriveIcon } from '@/components/icons'
 import { ClientToolCallState } from '@/lib/copilot/tools/client/base-tool'
 import { getClientTool } from '@/lib/copilot/tools/client/manager'
@@ -241,7 +247,10 @@ function isSpecialToolCall(toolCall: CopilotToolCall): boolean {
   return workflowOperationTools.includes(toolCall.name)
 }
 
-function shouldShowRunSkipButtons(toolCall: CopilotToolCall): boolean {
+function shouldShowRunSkipButtons(
+  toolCall: CopilotToolCall,
+  autoAllowedTools: string[]
+): boolean {
   const instance = getClientTool(toolCall.id)
   let hasInterrupt = !!instance?.getInterruptDisplays?.()
   if (!hasInterrupt) {
@@ -255,6 +264,17 @@ function shouldShowRunSkipButtons(toolCall: CopilotToolCall): boolean {
       }
     } catch {}
   }
+
+  // Integration tools that are auto-allowed should not show buttons
+  const isIntegrationTool = !CLASS_TOOL_METADATA[toolCall.name]
+  if (isIntegrationTool && toolCall.state === 'pending') {
+    // Don't show buttons if tool is auto-allowed (it will auto-execute)
+    if (autoAllowedTools.includes(toolCall.name)) {
+      return false
+    }
+    return true
+  }
+
   return hasInterrupt && toolCall.state === 'pending'
 }
 
@@ -350,7 +370,12 @@ function RunSkipButtons({
 }) {
   const [isProcessing, setIsProcessing] = useState(false)
   const [buttonsHidden, setButtonsHidden] = useState(false)
-  const { setToolCallState } = useCopilotStore()
+  const {
+    setToolCallState,
+    executeIntegrationTool,
+    skipIntegrationTool,
+    addAutoAllowedTool,
+  } = useCopilotStore()
   const [openPicker] = useDrivePicker()
 
   const instance = getClientTool(toolCall.id)
@@ -358,11 +383,37 @@ function RunSkipButtons({
   const acceptLabel = interruptDisplays?.accept?.text || 'Run'
   const rejectLabel = interruptDisplays?.reject?.text || 'Skip'
 
-  const onRun = async () => {
+  // Check if this is an integration tool (not in CLASS_TOOL_METADATA)
+  const isIntegrationTool = !CLASS_TOOL_METADATA[toolCall.name]
+
+  const onAllowOnce = async () => {
     setIsProcessing(true)
     setButtonsHidden(true)
     try {
-      await handleRun(toolCall, setToolCallState, onStateChange, editedParams)
+      if (isIntegrationTool) {
+        await executeIntegrationTool(toolCall.id)
+        onStateChange?.('executing')
+      } else {
+        await handleRun(toolCall, setToolCallState, onStateChange, editedParams)
+      }
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  const onAlwaysAllow = async () => {
+    setIsProcessing(true)
+    setButtonsHidden(true)
+    try {
+      // Add tool to auto-allowed list
+      await addAutoAllowedTool(toolCall.name)
+      // Then execute
+      if (isIntegrationTool) {
+        await executeIntegrationTool(toolCall.id)
+        onStateChange?.('executing')
+      } else {
+        await handleRun(toolCall, setToolCallState, onStateChange, editedParams)
+      }
     } finally {
       setIsProcessing(false)
     }
@@ -469,20 +520,42 @@ function RunSkipButtons({
     )
   }
 
+  const onSkip = async () => {
+    setButtonsHidden(true)
+    if (isIntegrationTool) {
+      skipIntegrationTool(toolCall.id)
+      onStateChange?.('rejected')
+    } else {
+      await handleSkip(toolCall, setToolCallState, onStateChange)
+    }
+  }
+
+  // For integration tools, show Allow Once / Always Allow / Skip
+  if (isIntegrationTool) {
+    return (
+      <div className='mt-[12px] flex gap-[6px]'>
+        <Button onClick={onAllowOnce} disabled={isProcessing} variant='primary'>
+          {isProcessing ? <Loader2 className='mr-1 h-3 w-3 animate-spin' /> : null}
+          Allow Once
+        </Button>
+        <Button onClick={onAlwaysAllow} disabled={isProcessing} variant='default'>
+          Always Allow
+        </Button>
+        <Button onClick={onSkip} disabled={isProcessing} variant='default'>
+          Skip
+        </Button>
+      </div>
+    )
+  }
+
+  // For client tools (non-integration), show the normal Run/Skip buttons
   return (
     <div className='mt-[12px] flex gap-[6px]'>
-      <Button onClick={onRun} disabled={isProcessing} variant='primary'>
+      <Button onClick={onAllowOnce} disabled={isProcessing} variant='primary'>
         {isProcessing ? <Loader2 className='mr-1 h-3 w-3 animate-spin' /> : null}
         {acceptLabel}
       </Button>
-      <Button
-        onClick={async () => {
-          setButtonsHidden(true)
-          await handleSkip(toolCall, setToolCallState, onStateChange)
-        }}
-        disabled={isProcessing}
-        variant='default'
-      >
+      <Button onClick={onSkip} disabled={isProcessing} variant='default'>
         {rejectLabel}
       </Button>
     </div>
@@ -510,6 +583,8 @@ export function InlineToolCall({
       toolCall.name === 'run_workflow')
 
   const [expanded, setExpanded] = useState(isExpandablePending)
+  const [showToolMenu, setShowToolMenu] = useState(false)
+  const toolMenuRef = useRef<HTMLDivElement>(null)
 
   // State for editable parameters
   const params = (toolCall as any).parameters || (toolCall as any).input || toolCall.params || {}
@@ -527,14 +602,17 @@ export function InlineToolCall({
   // Skip rendering some internal tools
   if (toolCall.name === 'checkoff_todo' || toolCall.name === 'mark_todo_in_progress') return null
 
-  // Get current mode from store to determine if we should render integration tools
-  const mode = useCopilotStore.getState().mode
+  // Get current mode and auto-allowed tools from store (reactive)
+  const mode = useCopilotStore((s) => s.mode)
+  const autoAllowedTools = useCopilotStore((s) => s.autoAllowedTools)
+  const removeAutoAllowedTool = useCopilotStore((s) => s.removeAutoAllowedTool)
 
   // Allow rendering if:
   // 1. Tool is in CLASS_TOOL_METADATA (client tools), OR
   // 2. We're in build mode (integration tools are executed server-side)
   const isClientTool = !!CLASS_TOOL_METADATA[toolCall.name]
   const isIntegrationToolInBuildMode = mode === 'build' && !isClientTool
+  const isAutoAllowed = !isClientTool && autoAllowedTools.includes(toolCall.name)
 
   if (!isClientTool && !isIntegrationToolInBuildMode) {
     return null
@@ -544,7 +622,7 @@ export function InlineToolCall({
     toolCall.name === 'set_global_workflow_variables' ||
     toolCall.name === 'run_workflow'
 
-  const showButtons = shouldShowRunSkipButtons(toolCall)
+  const showButtons = shouldShowRunSkipButtons(toolCall, autoAllowedTools)
   const showMoveToBackground =
     toolCall.name === 'run_workflow' &&
     (toolCall.state === (ClientToolCallState.executing as any) ||
@@ -553,6 +631,12 @@ export function InlineToolCall({
   const handleStateChange = (state: any) => {
     forceUpdate({})
     onStateChange?.(state)
+  }
+
+  const handleRemoveFromAlwaysAllow = async () => {
+    await removeAutoAllowedTool(toolCall.name)
+    setShowToolMenu(false)
+    forceUpdate({})
   }
 
   const displayName = getDisplayName(toolCall)
@@ -959,19 +1043,40 @@ export function InlineToolCall({
 
   return (
     <div className='w-full'>
-      <div
-        className={isExpandableTool ? 'cursor-pointer' : ''}
-        onClick={() => {
-          if (isExpandableTool) setExpanded((e) => !e)
-        }}
-      >
-        <ShimmerOverlayText
-          text={displayName}
-          active={isLoadingState}
-          isSpecial={isSpecial}
-          className='font-[470] font-season text-[#939393] text-sm dark:text-[#939393]'
-        />
-      </div>
+      <Popover open={showToolMenu} variant='default'>
+        <PopoverAnchor asChild>
+          <div
+            ref={toolMenuRef}
+            className={`${isExpandableTool ? 'cursor-pointer' : ''} ${isAutoAllowed ? 'cursor-pointer' : ''}`}
+            onClick={() => {
+              if (isExpandableTool) setExpanded((e) => !e)
+              if (isAutoAllowed && !isExpandableTool) setShowToolMenu((prev) => !prev)
+            }}
+          >
+            <ShimmerOverlayText
+              text={displayName}
+              active={isLoadingState}
+              isSpecial={isSpecial}
+              className='font-[470] font-season text-[#939393] text-sm dark:text-[#939393]'
+            />
+          </div>
+        </PopoverAnchor>
+        {isAutoAllowed && (
+          <PopoverContent
+            side='bottom'
+            align='start'
+            sideOffset={4}
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            onCloseAutoFocus={(e) => e.preventDefault()}
+            onPointerDownOutside={() => setShowToolMenu(false)}
+            onEscapeKeyDown={() => setShowToolMenu(false)}
+          >
+            <PopoverItem onClick={handleRemoveFromAlwaysAllow}>
+              Remove from Always Allow
+            </PopoverItem>
+          </PopoverContent>
+        )}
+      </Popover>
       {isExpandableTool && expanded && <div>{renderPendingDetails()}</div>}
       {showButtons ? (
         <RunSkipButtons
