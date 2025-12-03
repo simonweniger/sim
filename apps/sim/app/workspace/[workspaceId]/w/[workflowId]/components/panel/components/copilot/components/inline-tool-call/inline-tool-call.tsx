@@ -1037,6 +1037,13 @@ export function InlineToolCall({
             </pre>
           </div>
         )}
+        {showButtons && (
+          <RunSkipButtons
+            toolCall={toolCall}
+            onStateChange={handleStateChange}
+            editedParams={editedParams}
+          />
+        )}
       </div>
     )
   }
