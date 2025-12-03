@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Info } from 'lucide-react'
 import { Tooltip } from '@/components/emcn'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,6 @@ import { Label } from '@/components/ui/label'
 // } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useSession } from '@/lib/auth/auth-client'
-import { useSuperUserStatus } from '@/hooks/queries/super-user'
 import { getEnv, isTruthy } from '@/lib/core/config/env'
 import { useGeneralSettings, useUpdateGeneralSetting } from '@/hooks/queries/general-settings'
 
@@ -34,14 +33,35 @@ const TOOLTIPS = {
 
 export function General() {
   const { data: session } = useSession()
+  const [isSuperUser, setIsSuperUser] = useState(false)
+  const [loadingSuperUser, setLoadingSuperUser] = useState(true)
 
   // React Query hooks - with placeholderData to show cached data immediately
   const { data: settings, isLoading } = useGeneralSettings()
   const updateSetting = useUpdateGeneralSetting()
-  const { data: superUserData, isLoading: loadingSuperUser } = useSuperUserStatus()
-  
-  const isSuperUser = superUserData?.isSuperUser ?? false
+
   const isTrainingEnabled = isTruthy(getEnv('NEXT_PUBLIC_COPILOT_TRAINING_ENABLED'))
+
+  // Fetch super user status from database
+  useEffect(() => {
+    const fetchSuperUserStatus = async () => {
+      try {
+        const response = await fetch('/api/user/super-user')
+        if (response.ok) {
+          const data = await response.json()
+          setIsSuperUser(data.isSuperUser)
+        }
+      } catch (error) {
+        console.error('Failed to fetch super user status:', error)
+      } finally {
+        setLoadingSuperUser(false)
+      }
+    }
+
+    if (session?.user?.id) {
+      fetchSuperUserStatus()
+    }
+  }, [session?.user?.id])
 
   const handleSuperUserModeToggle = async (checked: boolean) => {
     if (checked !== settings?.superUserModeEnabled && !updateSetting.isPending) {
