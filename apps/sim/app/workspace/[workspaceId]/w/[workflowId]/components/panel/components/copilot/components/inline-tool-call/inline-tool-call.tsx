@@ -3,13 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import useDrivePicker from 'react-google-drive-picker'
-import {
-  Button,
-  Popover,
-  PopoverAnchor,
-  PopoverContent,
-  PopoverItem,
-} from '@/components/emcn'
+import { Button, Popover, PopoverAnchor, PopoverContent, PopoverItem } from '@/components/emcn'
 import { GoogleDriveIcon } from '@/components/icons'
 import { ClientToolCallState } from '@/lib/copilot/tools/client/base-tool'
 import { getClientTool } from '@/lib/copilot/tools/client/manager'
@@ -247,10 +241,7 @@ function isSpecialToolCall(toolCall: CopilotToolCall): boolean {
   return workflowOperationTools.includes(toolCall.name)
 }
 
-function shouldShowRunSkipButtons(
-  toolCall: CopilotToolCall,
-  autoAllowedTools: string[]
-): boolean {
+function shouldShowRunSkipButtons(toolCall: CopilotToolCall, autoAllowedTools: string[]): boolean {
   const instance = getClientTool(toolCall.id)
   let hasInterrupt = !!instance?.getInterruptDisplays?.()
   if (!hasInterrupt) {
@@ -370,12 +361,8 @@ function RunSkipButtons({
 }) {
   const [isProcessing, setIsProcessing] = useState(false)
   const [buttonsHidden, setButtonsHidden] = useState(false)
-  const {
-    setToolCallState,
-    executeIntegrationTool,
-    skipIntegrationTool,
-    addAutoAllowedTool,
-  } = useCopilotStore()
+  const { setToolCallState, executeIntegrationTool, skipIntegrationTool, addAutoAllowedTool } =
+    useCopilotStore()
   const [openPicker] = useDrivePicker()
 
   const instance = getClientTool(toolCall.id)
@@ -1024,7 +1011,7 @@ export function InlineToolCall({
         {code && (
           <div className='mt-[8px] overflow-hidden rounded-[4px] border border-[var(--border-strong)] bg-[#1A1A1A]'>
             <div className='flex items-center justify-between border-[var(--border-strong)] border-b bg-[#242424] px-[10px] py-[4px]'>
-              <span className='font-mono text-[11px] text-[#888]'>javascript</span>
+              <span className='font-mono text-[#888] text-[11px]'>javascript</span>
               {toolCall.state === 'success' && (
                 <span className='text-[11px] text-green-500'>✓ Executed</span>
               )}
@@ -1033,7 +1020,7 @@ export function InlineToolCall({
               )}
             </div>
             <pre className='max-h-[200px] overflow-auto p-[10px]'>
-              <code className='font-mono text-[12px] text-[#E0E0E0] leading-[1.5]'>{code}</code>
+              <code className='font-mono text-[#E0E0E0] text-[12px] leading-[1.5]'>{code}</code>
             </pre>
           </div>
         )}
