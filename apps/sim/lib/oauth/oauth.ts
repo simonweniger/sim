@@ -27,7 +27,6 @@ import {
   RedditIcon,
   SalesforceIcon,
   SlackIcon,
-  SnowflakeIcon,
   TrelloIcon,
   WealthboxIcon,
   WebflowIcon,
@@ -59,7 +58,6 @@ export type OAuthProvider =
   | 'pipedrive'
   | 'hubspot'
   | 'salesforce'
-  | 'snowflake'
   | string
 
 export type OAuthService =
@@ -95,7 +93,7 @@ export type OAuthService =
   | 'pipedrive'
   | 'hubspot'
   | 'salesforce'
-  | 'snowflake'
+
 export interface OAuthProviderConfig {
   id: OAuthProvider
   name: string
@@ -751,23 +749,6 @@ export const OAUTH_PROVIDERS: Record<string, OAuthProviderConfig> = {
     },
     defaultService: 'salesforce',
   },
-  snowflake: {
-    id: 'snowflake',
-    name: 'Snowflake',
-    icon: (props) => SnowflakeIcon(props),
-    services: {
-      snowflake: {
-        id: 'snowflake',
-        name: 'Snowflake',
-        description: 'Execute queries and manage data in your Snowflake data warehouse.',
-        providerId: 'snowflake',
-        icon: (props) => SnowflakeIcon(props),
-        baseProviderIcon: (props) => SnowflakeIcon(props),
-        scopes: [],
-      },
-    },
-    defaultService: 'snowflake',
-  },
 }
 
 export function getServiceByProviderAndId(
@@ -1251,21 +1232,6 @@ function getProviderAuthConfig(provider: string): ProviderAuthConfig {
         supportsRefreshTokenRotation: false,
       }
     }
-    case 'snowflake': {
-      const { clientId, clientSecret } = getCredentials(
-        env.SNOWFLAKE_CLIENT_ID,
-        env.SNOWFLAKE_CLIENT_SECRET
-      )
-      // Note: For Snowflake, the tokenEndpoint is account-specific
-      // The actual URL will be constructed dynamically in refreshOAuthToken
-      return {
-        tokenEndpoint: 'https://placeholder.snowflakecomputing.com/oauth/token-request',
-        clientId,
-        clientSecret,
-        useBasicAuth: false,
-        supportsRefreshTokenRotation: true,
-      }
-    }
     default:
       throw new Error(`Unsupported provider: ${provider}`)
   }
@@ -1306,44 +1272,17 @@ function buildAuthRequest(
  * This is a server-side utility function to refresh OAuth tokens
  * @param providerId The provider ID (e.g., 'google-drive')
  * @param refreshToken The refresh token to use
- * @param metadata Optional metadata (e.g., accountUrl, clientId, clientSecret for Snowflake)
  * @returns Object containing the new access token and expiration time in seconds, or null if refresh failed
  */
 export async function refreshOAuthToken(
   providerId: string,
-  refreshToken: string,
-  metadata?: { accountUrl?: string; clientId?: string; clientSecret?: string }
+  refreshToken: string
 ): Promise<{ accessToken: string; expiresIn: number; refreshToken: string } | null> {
   try {
     // Get the provider from the providerId (e.g., 'google-drive' -> 'google')
     const provider = providerId.split('-')[0]
 
-    let config: ProviderAuthConfig
-
-    if (provider === 'snowflake' && metadata?.clientId && metadata?.clientSecret) {
-      config = {
-        tokenEndpoint: `https://${metadata.accountUrl}/oauth/token-request`,
-        clientId: metadata.clientId,
-        clientSecret: metadata.clientSecret,
-        useBasicAuth: false,
-        supportsRefreshTokenRotation: true,
-      }
-      logger.info('Using user-provided Snowflake OAuth credentials for token refresh', {
-        accountUrl: metadata.accountUrl,
-        hasClientId: !!metadata.clientId,
-        hasClientSecret: !!metadata.clientSecret,
-      })
-    } else {
-      config = getProviderAuthConfig(provider)
-
-      // For Snowflake without user credentials, use the account-specific token endpoint
-      if (provider === 'snowflake' && metadata?.accountUrl) {
-        config.tokenEndpoint = `https://${metadata.accountUrl}/oauth/token-request`
-        logger.info('Using Snowflake account-specific token endpoint', {
-          accountUrl: metadata.accountUrl,
-        })
-      }
-    }
+    const config = getProviderAuthConfig(provider)
 
     // Build authentication request
     const { headers, bodyParams } = buildAuthRequest(config, refreshToken)
