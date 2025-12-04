@@ -12,6 +12,30 @@ import { getEnv } from '@/lib/core/config/env'
 import { CLASS_TOOL_METADATA, useCopilotStore } from '@/stores/panel/copilot/store'
 import type { CopilotToolCall } from '@/stores/panel/copilot/types'
 
+/**
+ * Common table styles for tool call parameter displays
+ */
+const TABLE_STYLES = {
+  container:
+    'w-full overflow-hidden rounded-[4px] border border-[var(--border-strong)] bg-[#1F1F1F]',
+  table: 'w-full table-fixed bg-transparent',
+  thead: 'bg-transparent',
+  headerRow: 'border-[var(--border-strong)] border-b bg-transparent',
+  headerCellLeft:
+    'w-[36%] border-[var(--border-strong)] border-r bg-transparent px-[10px] py-[5px] text-left font-medium text-[14px] text-[var(--text-tertiary)]',
+  headerCellRight:
+    'w-[64%] bg-transparent px-[10px] py-[5px] text-left font-medium text-[14px] text-[var(--text-tertiary)]',
+  tbody: 'bg-transparent',
+  bodyRow: 'group relative border-[var(--border-strong)] border-t bg-transparent',
+  bodyCellLeft: 'relative w-[36%] border-[var(--border-strong)] border-r bg-transparent p-0',
+  bodyCellRight: 'relative w-[64%] bg-transparent p-0',
+  cellPadding: 'px-[10px] py-[8px]',
+  inputBase: 'w-full bg-transparent outline-none',
+  inputName: 'font-medium text-foreground text-xs',
+  inputValue: 'font-mono text-muted-foreground text-xs focus:text-foreground',
+  emptyCell: 'px-[10px] py-[8px] text-muted-foreground text-xs',
+} as const
+
 interface InlineToolCallProps {
   toolCall?: CopilotToolCall
   toolCallId?: string
@@ -406,49 +430,6 @@ function RunSkipButtons({
     }
   }
 
-  // const handleOpenDriveAccess = async () => {
-  //   try {
-  //     const providerId = 'google-drive'
-  //     const credsRes = await fetch(`/api/auth/oauth/credentials?provider=${providerId}`)
-  //     if (!credsRes.ok) return
-  //     const credsData = await credsRes.json()
-  //     const creds = Array.isArray(credsData.credentials) ? credsData.credentials : []
-  //     if (creds.length === 0) return
-  //     const defaultCred = creds.find((c: any) => c.isDefault) || creds[0]
-
-  //     const tokenRes = await fetch('/api/auth/oauth/token', {
-  //       method: 'POST',
-  //       headers: { 'Content-Type': 'application/json' },
-  //       body: JSON.stringify({ credentialId: defaultCred.id }),
-  //     })
-  //     if (!tokenRes.ok) return
-  //     const { accessToken } = await tokenRes.json()
-  //     if (!accessToken) return
-
-  //     const clientId = getEnv('NEXT_PUBLIC_GOOGLE_CLIENT_ID') || ''
-  //     const apiKey = getEnv('NEXT_PUBLIC_GOOGLE_API_KEY') || ''
-  //     const projectNumber = getEnv('NEXT_PUBLIC_GOOGLE_PROJECT_NUMBER') || ''
-
-  //     openPicker({
-  //       clientId,
-  //       developerKey: apiKey,
-  //       viewId: 'DOCS',
-  //       token: accessToken,
-  //       showUploadView: true,
-  //       showUploadFolders: true,
-  //       supportDrives: true,
-  //       multiselect: false,
-  //       appId: projectNumber,
-  //       setSelectFolderEnabled: false,
-  //       callbackFunction: async (data) => {
-  //         if (data.action === 'picked') {
-  //           await onRun()
-  //         }
-  //       },
-  //     })
-  //   } catch {}
-  // }
-
   if (buttonsHidden) return null
 
   if (toolCall.name === 'gdrive_request_access' && toolCall.state === 'pending') {
@@ -701,33 +682,26 @@ export function InlineToolCall({
       })
 
       return (
-        <div className='w-full overflow-hidden rounded-[4px] border border-[var(--border-strong)] bg-[#1F1F1F]'>
-          <table className='w-full table-fixed bg-transparent'>
-            <thead className='bg-transparent'>
-              <tr className='border-[var(--border-strong)] border-b bg-transparent'>
-                <th className='w-[36%] border-[var(--border-strong)] border-r bg-transparent px-[10px] py-[5px] text-left font-medium text-[14px] text-[var(--text-tertiary)]'>
-                  Name
-                </th>
-                <th className='w-[64%] bg-transparent px-[10px] py-[5px] text-left font-medium text-[14px] text-[var(--text-tertiary)]'>
-                  Value
-                </th>
+        <div className={TABLE_STYLES.container}>
+          <table className={TABLE_STYLES.table}>
+            <thead className={TABLE_STYLES.thead}>
+              <tr className={TABLE_STYLES.headerRow}>
+                <th className={TABLE_STYLES.headerCellLeft}>Name</th>
+                <th className={TABLE_STYLES.headerCellRight}>Value</th>
               </tr>
             </thead>
-            <tbody className='bg-transparent'>
+            <tbody className={TABLE_STYLES.tbody}>
               {normalizedEntries.length === 0 ? (
-                <tr className='border-[var(--border-strong)] border-t bg-transparent'>
-                  <td colSpan={2} className='px-[10px] py-[8px] text-muted-foreground text-xs'>
+                <tr className={TABLE_STYLES.bodyRow}>
+                  <td colSpan={2} className={TABLE_STYLES.emptyCell}>
                     No variables provided
                   </td>
                 </tr>
               ) : (
                 normalizedEntries.map(([originalKey, name, value]) => (
-                  <tr
-                    key={originalKey}
-                    className='group relative border-[var(--border-strong)] border-t bg-transparent'
-                  >
-                    <td className='relative w-[36%] border-[var(--border-strong)] border-r bg-transparent p-0'>
-                      <div className='px-[10px] py-[8px]'>
+                  <tr key={originalKey} className={TABLE_STYLES.bodyRow}>
+                    <td className={TABLE_STYLES.bodyCellLeft}>
+                      <div className={TABLE_STYLES.cellPadding}>
                         <input
                           type='text'
                           value={name}
@@ -738,32 +712,28 @@ export function InlineToolCall({
                               : { ...variables }
 
                             if (Array.isArray(newVariables)) {
-                              // Array format: update .name property
                               const idx = Number(originalKey)
                               const item = newVariables[idx]
                               if (typeof item === 'object' && item !== null && 'name' in item) {
                                 newVariables[idx] = { ...item, name: newName }
                               }
                             } else {
-                              // Object format: rename key
-                              // We need to preserve the value but change the key
                               const value = newVariables[originalKey as keyof typeof newVariables]
                               delete newVariables[originalKey as keyof typeof newVariables]
                               newVariables[newName as keyof typeof newVariables] = value
                             }
                             setEditedParams({ ...editedParams, variables: newVariables })
                           }}
-                          className='w-full bg-transparent font-medium text-foreground text-xs outline-none'
+                          className={`${TABLE_STYLES.inputBase} ${TABLE_STYLES.inputName}`}
                         />
                       </div>
                     </td>
-                    <td className='relative w-[64%] bg-transparent p-0'>
-                      <div className='min-w-0 px-[10px] py-[8px]'>
+                    <td className={TABLE_STYLES.bodyCellRight}>
+                      <div className={`min-w-0 ${TABLE_STYLES.cellPadding}`}>
                         <input
                           type='text'
                           value={value}
                           onChange={(e) => {
-                            // Clone the variables container (works for both Array and Object)
                             const newVariables = Array.isArray(variables)
                               ? [...variables]
                               : { ...variables }
@@ -776,19 +746,17 @@ export function InlineToolCall({
                               currentVal !== null &&
                               'value' in currentVal
                             ) {
-                              // Update value in object structure
                               newVariables[originalKey as keyof typeof newVariables] = {
                                 ...(currentVal as any),
                                 value: e.target.value,
                               }
                             } else {
-                              // Update direct value
                               newVariables[originalKey as keyof typeof newVariables] = e.target
                                 .value as any
                             }
                             setEditedParams({ ...editedParams, variables: newVariables })
                           }}
-                          className='w-full bg-transparent font-mono text-muted-foreground text-xs outline-none focus:text-foreground'
+                          className={`${TABLE_STYLES.inputBase} ${TABLE_STYLES.inputValue}`}
                         />
                       </div>
                     </td>
@@ -897,69 +865,56 @@ export function InlineToolCall({
       const inputEntries = Object.entries(safeInputs)
 
       return (
-        <div className='w-full overflow-hidden rounded-[4px] border border-[var(--border-strong)] bg-[#1F1F1F]'>
-          <table className='w-full table-fixed bg-transparent'>
-            <thead className='bg-transparent'>
-              <tr className='border-[var(--border-strong)] border-b bg-transparent'>
-                <th className='w-[36%] border-[var(--border-strong)] border-r bg-transparent px-[10px] py-[5px] text-left font-medium text-[14px] text-[var(--text-tertiary)]'>
-                  Input
-                </th>
-                <th className='w-[64%] bg-transparent px-[10px] py-[5px] text-left font-medium text-[14px] text-[var(--text-tertiary)]'>
-                  Value
-                </th>
+        <div className={TABLE_STYLES.container}>
+          <table className={TABLE_STYLES.table}>
+            <thead className={TABLE_STYLES.thead}>
+              <tr className={TABLE_STYLES.headerRow}>
+                <th className={TABLE_STYLES.headerCellLeft}>Input</th>
+                <th className={TABLE_STYLES.headerCellRight}>Value</th>
               </tr>
             </thead>
-            <tbody className='bg-transparent'>
+            <tbody className={TABLE_STYLES.tbody}>
               {inputEntries.length === 0 ? (
-                <tr className='border-[var(--border-strong)] border-t bg-transparent'>
-                  <td colSpan={2} className='px-[10px] py-[8px] text-muted-foreground text-xs'>
+                <tr className={TABLE_STYLES.bodyRow}>
+                  <td colSpan={2} className={TABLE_STYLES.emptyCell}>
                     No inputs provided
                   </td>
                 </tr>
               ) : (
                 inputEntries.map(([key, value]) => (
-                  <tr
-                    key={key}
-                    className='group relative border-[var(--border-strong)] border-t bg-transparent'
-                  >
-                    <td className='relative w-[36%] border-[var(--border-strong)] border-r bg-transparent p-0'>
-                      <div className='px-[10px] py-[8px]'>
-                        <span className='truncate font-medium text-foreground text-xs'>{key}</span>
+                  <tr key={key} className={TABLE_STYLES.bodyRow}>
+                    <td className={TABLE_STYLES.bodyCellLeft}>
+                      <div className={TABLE_STYLES.cellPadding}>
+                        <span className={`truncate ${TABLE_STYLES.inputName}`}>{key}</span>
                       </div>
                     </td>
-                    <td className='relative w-[64%] bg-transparent p-0'>
-                      <div className='min-w-0 px-[10px] py-[8px]'>
+                    <td className={TABLE_STYLES.bodyCellRight}>
+                      <div className={`min-w-0 ${TABLE_STYLES.cellPadding}`}>
                         <input
                           type='text'
                           value={String(value)}
                           onChange={(e) => {
                             const newInputs = { ...safeInputs, [key]: e.target.value }
 
-                            // Determine how to update based on original structure
                             if (isNestedInWorkflowInput) {
-                              // Update workflow_input
                               setEditedParams({ ...editedParams, workflow_input: newInputs })
                             } else if (typeof editedParams.input === 'string') {
-                              // Input was a JSON string, serialize back
                               setEditedParams({ ...editedParams, input: JSON.stringify(newInputs) })
                             } else if (
                               editedParams.input &&
                               typeof editedParams.input === 'object'
                             ) {
-                              // Input is an object
                               setEditedParams({ ...editedParams, input: newInputs })
                             } else if (
                               editedParams.inputs &&
                               typeof editedParams.inputs === 'object'
                             ) {
-                              // Inputs is an object
                               setEditedParams({ ...editedParams, inputs: newInputs })
                             } else {
-                              // Flat structure - update at base level
                               setEditedParams({ ...editedParams, [key]: e.target.value })
                             }
                           }}
-                          className='w-full bg-transparent font-mono text-muted-foreground text-xs outline-none focus:text-foreground'
+                          className={`${TABLE_STYLES.inputBase} ${TABLE_STYLES.inputValue}`}
                         />
                       </div>
                     </td>
